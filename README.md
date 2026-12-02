@@ -1,6 +1,15 @@
 # Evolve Design
 
-한 문단의 제품 브리프에서 요구사항, 아키텍처 결정 기록(ADR), 상세 설계를 작성하고 함께 개정하는 스킬입니다. **Claude Code, OpenCode, Codex**에서 같은 설계 절차와 문서 추적 검사기를 사용합니다. 기존 설계를 바꿀 때는 채택된 부모 문서 세트를 이어받고, 변경된 결정이 상세 설계 본문과 검증 기준에 반영됐는지 확인합니다.
+제품 브리프 한 문단을 주면 **요구사항, 아키텍처 결정 기록(ADR), 상세 설계**를 작성하고 개선 후보를 검증합니다. Claude Code, OpenCode, Codex에서 같은 RQGM 실행기를 사용합니다. L5에서 바뀌는 대상은 **다음 설계를 검토하는 Reviewer의 판단 지침**입니다.
+
+## 한 번 호출하면
+
+1. 실행기가 브리프에서 개발용 사례, 최종 보류 사례, 정답이 있는 Reviewer 판별 사례를 먼저 확정합니다. Architect는 첫 설계 세트를 만듭니다. 기존 설계를 주면 그것을 첫 부모로 사용합니다.
+2. Reviewer가 부모 설계의 빈틈을 진단하고 Architect가 관련 ADR과 상세 설계 본문을 함께 개정합니다. 고정된 개발 사례 중 새로 통과한 사례가 있고 기존 통과를 모두 지킨 후보를 다음 부모로 채택합니다.
+3. 중간 점검에서 모델은 앞선 진단과 평가 기록을 바탕으로 Reviewer 지침 자체를 다시 씁니다. 기존·후보 Reviewer는 같은 설계 조각들을 별도 세션에서 판정합니다. 실행기는 미리 확정한 정답과 대조해 더 많이 맞힌 새 지침만 채택합니다. **다음 라운드의 진단에 실제로 채택된 지침을 넣습니다.**
+4. 기본 두 라운드 후 첫 설계와 채택된 설계를 보류 사례로 평가합니다. 결과 폴더에 세 문서와 채택 이력을 남깁니다. 동점이나 회귀로 부모가 유지될 수 있습니다.
+
+평가는 문서에서 찾은 근거를 대상으로 합니다. 브리프만 제공한 경우 평가 사례와 정답도 모델이 작성합니다. 별도 세션들은 기본적으로 같은 백엔드를 사용합니다. 실제 구현 동작이나 다른 과제에서도 개선되는지는 별도 시험으로 확인해야 합니다.
 
 ## 설치
 
@@ -10,10 +19,10 @@ Node.js 22.20 이상과 Git이 설치된 환경에서, 스킬을 사용할 프�
 
 ```bash
 # Claude Code
-npx --yes skills@1.10.0 add https://github.com/panicdna/rqdm_skill/tree/v0.2.0/skills/evolve-design -a claude-code -y
+npx --yes skills@1.10.0 add https://github.com/panicdna/rqdm_skill/tree/v0.3.0/skills/evolve-design -a claude-code -y
 
 # OpenCode
-npx --yes skills@1.10.0 add https://github.com/panicdna/rqdm_skill/tree/v0.2.0/skills/evolve-design -a opencode -y
+npx --yes skills@1.10.0 add https://github.com/panicdna/rqdm_skill/tree/v0.3.0/skills/evolve-design -a opencode -y
 ```
 
 - **Claude Code**에서 새 대화를 열고 `/evolve-design 예약 도서 수령 알림을 설계해 줘`라고 입력하세요. [Claude Code 스킬 문서](https://code.claude.com/docs/en/skills)
@@ -24,24 +33,49 @@ npx --yes skills@1.10.0 add https://github.com/panicdna/rqdm_skill/tree/v0.2.0/s
 Codex 대화에서 다음 한 줄을 입력하세요.
 
 ```text
-$skill-installer https://github.com/panicdna/rqdm_skill/tree/v0.2.0/skills/evolve-design 에 있는 스킬을 설치해 줘.
+$skill-installer https://github.com/panicdna/rqdm_skill/tree/v0.3.0/skills/evolve-design 에 있는 스킬을 설치해 줘.
 ```
 
 설치 후 새 대화에서 `$evolve-design 예약 도서 수령 알림을 설계해 줘`라고 입력하세요.
 
-## 처음 설계할 때
+v0.2.0이 이미 설치된 Codex에서는 “기존 evolve-design의 개인 수정 사항을 보존하고, https://github.com/panicdna/rqdm_skill/tree/v0.3.0/skills/evolve-design 버전으로 업그레이드해 줘”라고 요청하세요. Claude Code와 OpenCode에서는 위 설치 명령을 다시 실행하면 됩니다.
+
+## 브리프로 실행하기
+
+Python 3.8 이상과 로그인된 해당 도구의 CLI가 필요합니다. 스킬을 호출한 뒤 다음처럼 브리프만 전달하세요.
 
 ```text
-도서관 예약 도서의 수령 알림을 설계해 줘. 수령 시간이 바뀌면 새 안내가 필요하고, 같은 변경 알림이 두 번 전달돼도 안내는 한 번만 생성돼야 해. design/에 요구사항, ADR, 상세 설계의 초안을 작성해 줘.
+도서관 예약 도서의 수령 시간이 바뀌면 새 안내가 필요해. 같은 변경을 두 번 전달해도 안내는 한 건이어야 하고, 나중에 발생한 다른 변경은 새 안내로 남아야 해. 이 브리프로 설계를 개선해 줘.
 ```
 
-[예시 브리프](examples/pickup/brief.md)에서 [인수 기준](examples/pickup/requirements.md), [설계 결정](examples/pickup/adr.md), [상세 설계](examples/pickup/design_spec.md)까지 연결한 작은 예제가 있습니다.
+터미널에서도 배포 저장소 루트에서 같은 실행기를 사용할 수 있습니다.
+
+```bash
+python3 skills/evolve-design/scripts/rqgm.py --brief examples/pickup/brief.md --out design-run --backend codex
+```
+
+`--backend`는 `codex`, `claude`, `opencode` 중 선택합니다. `--model`로 해당 CLI의 모델을 지정할 수 있습니다. 단계마다 브리프와 필요한 문서를 선택한 백엔드에 보냅니다. 기본 2라운드는 형식 재시도 제외 **13~14회** 모델을 호출합니다. `--rounds N`으로 2라운드 이상 설정할 수 있습니다. 중단된 실행은 같은 명령으로 재개합니다.
+
+| 결과 경로 | 내용 |
+|---|---|
+| `design-run/result/` | 채택된 `requirements.md`, `adr.md`, `design_spec.md` |
+| `design-run/result/summary.json` | 부모·자식 선택, 라운드별 Reviewer, 설계의 개발·보류 평가 |
+| `design-run/stages/` | 최초 설계(자동 생성 시), 후보 설계, 진단, 평가 근거, 지침 제안, 두 Reviewer의 판정 |
+| `design-run/inputs.json` | 브리프, 기존 부모 문서(지정 시), 실행 설정 |
 
 ## 기존 설계를 바꿀 때
 
 ```text
 design/의 채택된 문서 세트를 이어받아 줘. 새 요구는 며칠 뒤 이전 알림이 재전달돼도 생성 이력이 늘지 않아야 한다는 거야. 영향을 받는 AC와 결정을 식별하고, ADR과 상세 설계의 기존 처리 절·검증 사례를 함께 갱신해 줘.
 ```
+
+기존 문서 세트로 터미널에서 시작할 때는 실행 명령에 `--seed-docs design/`을 추가하고 새 출력 폴더를 지정하세요.
+
+### 실제 개정 결과
+
+공개 예제로 OpenCode에서 두 라운드를 실행했습니다. 첫 부모는 [기존 수령 알림 설계](examples/pickup/design_spec.md)입니다. [새 브리프](examples/pickup-cancellation/brief.md)는 예약을 취소하면 미발송 안내와 늦게 도착한 변경을 모두 차단하고, 다른 예약의 안내는 계속 보내도록 요구합니다.
+
+첫 라운드에서 채택된 [ADR-001](examples/pickup-cancellation/adr.md)은 취소 상태와 미발송 안내 처리를 예약 단위로 묶었습니다. [상세 설계](examples/pickup-cancellation/design_spec.md)에도 취소와 지연 이벤트의 처리 순서가 반영됐습니다. 문서 평가에서 개발 사례는 2/4에서 4/4, 마지막 보류 사례는 0/1에서 1/1로 올랐습니다. 같은 실행에서 Reviewer 지침은 기존 3/4, 후보 2/4여서 두 번째 라운드가 기존 지침을 사용했습니다. [라운드별 판정과 근거](examples/pickup-cancellation/summary.json)
 
 ## 검증
 

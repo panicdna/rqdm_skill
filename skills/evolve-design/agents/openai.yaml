@@ -1,4 +1,4 @@
 interface:
   display_name: "Evolve Design"
-  short_description: "브리프부터 ADR과 상세 설계까지 함께 작성하고 검증합니다"
-  default_prompt: "$evolve-design 이 브리프로 요구사항, ADR, 상세 설계의 첫 버전을 만들어 줘."
+  short_description: "브리프에서 ADR과 상세 설계를 만들고 리뷰 지침까지 반복 검증합니다"
+  default_prompt: "$evolve-design 이 브리프로 설계와 Reviewer를 반복 개선하고 채택된 ADR과 상세 설계를 보여 줘."
