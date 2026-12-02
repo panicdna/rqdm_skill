@@ -1,0 +1,4 @@
+interface:
+  display_name: "Evolve ADR"
+  short_description: "브리프에서 ADR과 상세 설계를 만들고 리뷰 지침까지 반복 검증합니다"
+  default_prompt: "$evolve-adr 이 브리프로 설계와 Reviewer를 반복 개선하고 채택된 ADR과 상세 설계를 보여 줘."

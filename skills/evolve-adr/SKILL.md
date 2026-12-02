@@ -1,9 +1,9 @@
 ---
-name: evolve-design
-description: 제품 브리프에서 요구사항·ADR·상세 설계를 만들고 RQGM 루프로 개정한다. Reviewer 지침도 검증하고 다음 라운드에 승계한다. 새 설계, 기존 설계 개선, ADR 자기개선 실험에 사용한다.
+name: evolve-adr
+description: 제품 브리프에서 요구사항·ADR·상세 설계를 작성하고, 아키텍처 결정을 검증하며 세 문서를 함께 개선한다. Reviewer 지침도 검증하고 다음 라운드에 승계한다. 새 설계, 기존 설계 개선, ADR 자기개선 실험에 사용한다.
 ---
 
-# Evolve Design
+# Evolve ADR
 
 사용자가 원하는 산출물의 위치, 언어, 프로젝트의 기존 문서 구조를 따른다. 짧은 브리프로 시작할 수 있다. 기존 설계를 갱신할 때는 요구사항·ADR·상세 설계가 어느 버전에서 함께 채택됐는지 먼저 확인한다. 여러 실험 후보가 있으면 지정한 부모 또는 프로젝트에서 채택한 기준선을 사용한다.
 
@@ -15,7 +15,7 @@ description: 제품 브리프에서 요구사항·ADR·상세 설계를 만들�
 2. 설치된 스킬 폴더에서 실행기 위치를 찾는다. 아래 경로를 실제 절대 경로로 바꾸어 실행한다. 작업별로 새 출력 폴더를 정한다. 기존에 채택된 `requirements.md`, `adr.md`, `design_spec.md`가 있으면 그 폴더를 `--seed-docs`로 지정한다. 프로젝트 문서 이름이나 ID 형식이 다르면 원본을 보존하고 위 세 파일과 AC·ADR 참조를 갖춘 시드 사본을 만든다.
 
    ```bash
-   python3 /path/to/evolve-design/scripts/rqgm.py --backend codex --brief /path/to/brief.md --out /path/to/design-run
+   python3 /path/to/evolve-adr/scripts/rqgm.py --backend codex --brief /path/to/brief.md --out /path/to/design-run
    ```
 
 3. 기본 두 라운드를 끝까지 실행한다. 실행기가 초기 문서, 고정 평가 사례, Reviewer 진단, Architect 개정, Reviewer 교체 판정과 다음 라운드 적용을 담당한다. 중단되면 같은 인자로 다시 실행해 저장된 단계부터 이어간다. 인증 오류는 해당 CLI의 오류를 전달한다. 사용자가 다른 백엔드를 지정한 경우에만 그 백엔드로 전환한다.
