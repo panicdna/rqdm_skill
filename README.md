@@ -2,7 +2,7 @@
 
 제품 브리프 한 문단을 주면 **요구사항, 아키텍처 결정 기록(ADR), 상세 설계**를 작성하고 개선 후보를 검증합니다. Claude Code, OpenCode, Codex에서 같은 RQGM 실행기를 사용합니다. L5에서 바뀌는 대상은 **다음 설계를 검토하는 Reviewer의 판단 지침**입니다.
 
-## 한 번 호출하면
+## evolve-adr를 호출하면
 
 1. 실행기가 브리프에서 개발용 사례, 최종 보류 사례, 정답이 있는 Reviewer 판별 사례를 먼저 확정합니다. Architect는 첫 설계 세트를 만듭니다. 기존 설계를 주면 그것을 첫 부모로 사용합니다.
 2. Reviewer가 부모 설계의 빈틈을 진단하고 Architect가 관련 ADR과 상세 설계 본문을 함께 개정합니다. 고정된 개발 사례 중 새로 통과한 사례가 있고 기존 통과를 모두 지킨 후보를 다음 부모로 채택합니다.
@@ -19,10 +19,10 @@ Node.js 22.20 이상과 Git이 설치된 환경에서, 스킬을 사용할 프�
 
 ```bash
 # Claude Code
-npx --yes skills@1.10.0 add https://github.com/panicdna/rqdm_skill/tree/v0.3.1/skills/evolve-adr -a claude-code -y
+npx --yes skills@1.10.0 add https://github.com/panicdna/rqdm_skill/tree/v0.4.0/skills --skill evolve-brief evolve-adr -a claude-code -y
 
 # OpenCode
-npx --yes skills@1.10.0 add https://github.com/panicdna/rqdm_skill/tree/v0.3.1/skills/evolve-adr -a opencode -y
+npx --yes skills@1.10.0 add https://github.com/panicdna/rqdm_skill/tree/v0.4.0/skills --skill evolve-brief evolve-adr -a opencode -y
 ```
 
 - **Claude Code**에서 새 대화를 열고 `/evolve-adr 예약 도서 수령 알림을 설계해 줘`라고 입력하세요. [Claude Code 스킬 문서](https://code.claude.com/docs/en/skills)
@@ -33,12 +33,30 @@ npx --yes skills@1.10.0 add https://github.com/panicdna/rqdm_skill/tree/v0.3.1/s
 Codex 대화에서 다음 한 줄을 입력하세요.
 
 ```text
-$skill-installer https://github.com/panicdna/rqdm_skill/tree/v0.3.1/skills/evolve-adr 에 있는 스킬을 설치해 줘.
+$skill-installer GitHub 저장소 panicdna/rqdm_skill의 v0.4.0 태그에서 skills/evolve-brief와 skills/evolve-adr 두 스킬을 설치해 줘.
 ```
 
 설치 후 새 대화에서 `$evolve-adr 예약 도서 수령 알림을 설계해 줘`라고 입력하세요.
 
 v0.3.1에서 스킬 이름이 `evolve-design`에서 `evolve-adr`로 바뀌었습니다. 이전 버전을 사용했다면 개인 수정 사항을 보관하고, 기존에 설치한 범위(프로젝트 또는 계정)에서 `evolve-design`을 제거한 뒤 위 주소로 새 버전을 설치하세요.
+
+## 아이디어를 브리프 파일로 작성하기
+
+[`evolve-brief`](skills/evolve-brief/SKILL.md)는 브리프 작성 전용 스킬입니다. 위 설치 명령으로 두 스킬을 함께 설치할 수 있습니다.
+
+설치 후 새 대화에서 아이디어를 한 문단으로 전달하세요. Claude Code에서는 `/evolve-brief`로 호출합니다.
+
+```text
+$evolve-brief 팀원이 공유받은 워크플로를 개인화한 뒤에도 원작자의 업데이트를 받고 싶어. 서로 다른 단계를 수정했다면 두 변경이 모두 남아야 해. 같은 단계를 수정했을 때의 처리는 미정이야.
+```
+
+프로젝트 루트에 `brief.md`가 생깁니다. 다른 위치를 원하면 요청에 경로를 적으세요. 브리프의 **탐색 제안**에는 사용 환경을 바꿨을 때 시도할 대안과 그 가치를 확인할 방법이 담깁니다. 특정 방향이 궁금하면 “교대 근무처럼 여러 사람이 한 단말을 쓰는 환경에서도 살펴봐 줘”처럼 덧붙이세요.
+
+브리프의 기대 결과와 미결 질문을 검토한 뒤, 설계를 진행할 때는 설치한 `evolve-adr`를 호출하세요.
+
+```text
+$evolve-adr brief.md를 읽고 요구사항, ADR, 상세 설계를 작성해 줘.
+```
 
 ## 브리프로 실행하기
 
