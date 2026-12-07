@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from check_decision import check, contains_id, visible_lines
+from check_decision import HEADING, check, contains_id, visible_lines
 
 DOCUMENTS = ("requirements.md", "adr.md", "design_spec.md")
 INITIAL = "Check whether the design explains how it delivers the behavior required by the brief."
@@ -23,7 +23,10 @@ DOC_SCHEMA = (
     'Return {"documents":{"requirements.md":"...","adr.md":"...","design_spec.md":"..."},'
     '"links":{"ADR-001":["AC-001"]}}. Supply complete Markdown files and links for '
     'every current decision. Use headings starting with "## ADR-001 " and cite AC IDs '
-    "in the decision body. Cite the ADR in the relevant design section. Describe "
+    "in the decision body. Every AC ID that appears anywhere in an ADR section, including "
+    "alternatives and consequences, must also be listed under that ADR in links. An ADR "
+    "section ends at the next heading of the same or a higher level; its subheadings "
+    "belong to it. Cite the ADR in the relevant design section. Describe "
     "alternatives, trade-offs, failure behavior and a verifiable example. Preserve "
     "existing decisions and IDs when applicable."
 )
@@ -38,8 +41,10 @@ PLAN = (
 )
 EVALUATE = (
     "You are a fixed design assessor. Trace each given case through the actual design. "
-    'Return {"results":[{"pass":true,"evidence":"an exact excerpt from the ADR or spec",'
-    '"reason":"why that excerpt establishes the expected behavior"}]} in case order. '
+    'Return {"results":[{"pass":true,"evidence":"one contiguous excerpt copied verbatim '
+    'from the ADR or spec","reason":"why that excerpt establishes the expected behavior"}]} '
+    "in case order. For a pass, copy a single unbroken passage exactly; do not join "
+    "passages with … or /, shorten, or paraphrase them. "
     "Fail incomplete or contradictory mechanisms. For failure, identify the gap; "
     "evidence may be empty. Score design evidence, not implementation performance."
 )
@@ -90,18 +95,43 @@ ADR_HEADING = re.compile(r"^ {0,3}#{1,6}\s+(ADR-\d+(?:\.\d+)*)(?=[\s:]|$)")
 AC_ID = re.compile(r"(?<![\w.-])AC-\d+(?:\.\d+)*(?![\w-]|\.\d)", re.ASCII)
 
 
-def decision_sections(docs):
-    sections = {}
-    current = None
+ARCHIVED = re.compile(
+    r"(?im)^[-* ]*(?:status|상태)\s*[:：]\s*(?:superseded|deprecated|폐기|대체됨)"
+)
+
+
+def scan_decisions(docs):
+    """Split adr.md into {ADR: (section text, archived)} in a single pass.
+
+    Boundaries and visible lines match check_decision.check: a section ends at the
+    next heading of the same or a higher level, so deeper headings, nested ADR
+    sections included, stay in every enclosing section. A superseded nested decision
+    must not exempt the decision that encloses it, so `archived` only considers lines
+    outside nested ADR sections.
+    """
+    sections, open_ = {}, []  # open_: (heading level, section lines, own lines)
     for line in visible_lines(docs["adr.md"]):
-        heading = ADR_HEADING.match(line)
+        heading = HEADING.match(line)
         if heading:
-            current = heading[1]
-            require(current not in sections, "duplicate decision " + current)
-            sections[current] = []
-        elif current:
-            sections[current].append(line)
-    return {key: "\n".join(body) for key, body in sections.items()}
+            open_ = [s for s in open_ if s[0] < len(heading[1])]
+        for _, body, _ in open_:
+            body.append(line)
+        if open_:
+            open_[-1][2].append(line)
+        adr = heading and ADR_HEADING.match(line)
+        if adr:
+            require(adr[1] not in sections, "duplicate decision " + adr[1])
+            body, own = [], []
+            sections[adr[1]] = (body, own)
+            open_.append((len(heading[1]), body, own))
+    return {
+        adr: ("\n".join(body), bool(ARCHIVED.search("\n".join(own))))
+        for adr, (body, own) in sections.items()
+    }
+
+
+def decision_sections(docs):
+    return {adr: text for adr, (text, _) in scan_decisions(docs).items()}
 
 
 def seed_ok(docs):
@@ -123,12 +153,8 @@ def docs_ok(answer):
     fields(docs, DOCUMENTS)
     require(all(nonempty(docs[k]) for k in DOCUMENTS), "empty document")
     require(isinstance(links, dict) and links, "missing decision links")
-    sections = decision_sections(docs)
-    for key, body in sections.items():
-        archived = re.search(
-            r"(?im)^[-* ]*(?:status|상태)\s*[:：]\s*(?:superseded|deprecated|폐기|대체됨)",
-            body,
-        )
+    sections = scan_decisions(docs)
+    for key, (_, archived) in sections.items():
         require(archived or key in links, "missing decision link for " + key)
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
@@ -142,9 +168,11 @@ def docs_ok(answer):
                 and all(nonempty(ac) and AC_ID.fullmatch(ac) for ac in criteria),
                 "invalid decision links",
             )
+            missing = sorted(set(AC_ID.findall(sections[adr][0])) - set(criteria))
             require(
-                set(AC_ID.findall(sections[adr])).issubset(criteria),
-                "missing AC in links for " + adr,
+                not missing,
+                f"missing AC in links for {adr}: {', '.join(missing)} "
+                f"(every AC ID cited in the {adr} section must be listed in links[{adr!r}])",
             )
             errors = check(folder, adr, criteria)
             require(not errors, " / ".join(errors))
@@ -184,14 +212,15 @@ def verdicts_ok(answer, count, docs=None):
         isinstance(rows, list) and len(rows) == count,
         "one verdict per case is required",
     )
-    for row in rows:
+    for index, row in enumerate(rows, 1):
         fields(row, ["pass", "reason"])
         require(type(row["pass"]) is bool and nonempty(row["reason"]), "invalid verdict")
         if docs and row["pass"]:
             quote = row.get("evidence")
             require(
                 nonempty(quote) and any(quote in docs[k] for k in DOCUMENTS[1:]),
-                "pass requires an exact quote from the ADR or spec",
+                f"result {index}: pass requires one contiguous excerpt copied verbatim "
+                "from the ADR or spec; do not join or shorten excerpts with '…' or '/'",
             )
 
 
@@ -201,6 +230,41 @@ def text_field(key):
         require(nonempty(answer[key]), "empty " + key)
 
     return validate
+
+
+def fenced_json(raw):
+    """Return the text of the first complete fenced block labelled json or unlabelled."""
+    fence = label = None
+    body = []
+    # Not splitlines(): U+2028 and U+0085 may sit unescaped inside valid JSON strings,
+    # while CR, CRLF and LF are all line breaks (a CR-only reply used to be accepted).
+    for line in re.split(r"\r\n|\r|\n", raw):
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if fence is None:
+            if marker:
+                fence, label, body = marker[1], marker[2].strip().lower(), []
+        elif marker and marker[1].startswith(fence) and not marker[2].strip():
+            if label in ("", "json"):
+                return "\n".join(body)
+            fence = None
+        else:
+            body.append(line)
+    return None
+
+
+def parse_reply(raw):
+    """Parse the raw reply as JSON; otherwise use its first fenced JSON block.
+
+    Models may wrap the object in a fence and add prose after it. Parsing the raw
+    text first keeps replies whose JSON strings contain fences unchanged.
+    """
+    try:
+        return json.loads(raw)
+    except ValueError:
+        block = fenced_json(raw)
+        if block is None:
+            raise
+        return json.loads(block)
 
 
 class Worker:
@@ -292,15 +356,17 @@ class Worker:
         retry = ""
         for attempt in range(2):
             raw = self.invoke(prompt + retry).strip()
-            if raw.startswith("```") and raw.endswith("```"):
-                raw = "\n".join(raw.splitlines()[1:-1])
             try:
-                answer = json.loads(raw)
+                answer = parse_reply(raw)
                 validate(answer)
             except (ValueError, TypeError) as exc:
                 if attempt:
                     raise ValueError(f"{stage}: invalid reply: {exc}") from exc
-                retry = "\nCorrect the response format. Validation error: " + str(exc)[:400]
+                # Not truncated: a long missing-ID list and its remedy must reach the retry.
+                retry = (
+                    "\nFix the response and return only the JSON object. Validation error: "
+                    + str(exc)
+                )
                 continue
             save(path, encoded({"input_sha256": digest, "answer": answer}))
             return answer
