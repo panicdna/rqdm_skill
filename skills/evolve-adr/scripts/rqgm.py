@@ -101,11 +101,13 @@ ARCHIVED = re.compile(
 
 
 def scan_decisions(docs):
-    """Split adr.md into {ADR: (section lines, lines outside nested ADR sections)}.
+    """Split adr.md into {ADR: (section text, archived)} in a single pass.
 
     Boundaries and visible lines match check_decision.check: a section ends at the
     next heading of the same or a higher level, so deeper headings, nested ADR
-    sections included, stay in every enclosing section.
+    sections included, stay in every enclosing section. A superseded nested decision
+    must not exempt the decision that encloses it, so `archived` only considers lines
+    outside nested ADR sections.
     """
     sections, open_ = {}, []  # open_: (heading level, section lines, own lines)
     for line in visible_lines(docs["adr.md"]):
@@ -122,18 +124,14 @@ def scan_decisions(docs):
             body, own = [], []
             sections[adr[1]] = (body, own)
             open_.append((len(heading[1]), body, own))
-    return sections
+    return {
+        adr: ("\n".join(body), bool(ARCHIVED.search("\n".join(own))))
+        for adr, (body, own) in sections.items()
+    }
 
 
 def decision_sections(docs):
-    return {key: "\n".join(body) for key, (body, _) in scan_decisions(docs).items()}
-
-
-def archived_decisions(docs):
-    # A superseded nested decision must not exempt the decision that encloses it.
-    return {
-        key for key, (_, own) in scan_decisions(docs).items() if ARCHIVED.search("\n".join(own))
-    }
+    return {adr: text for adr, (text, _) in scan_decisions(docs).items()}
 
 
 def seed_ok(docs):
@@ -155,10 +153,9 @@ def docs_ok(answer):
     fields(docs, DOCUMENTS)
     require(all(nonempty(docs[k]) for k in DOCUMENTS), "empty document")
     require(isinstance(links, dict) and links, "missing decision links")
-    sections = decision_sections(docs)
-    archived = archived_decisions(docs)
-    for key in sections:
-        require(key in archived or key in links, "missing decision link for " + key)
+    sections = scan_decisions(docs)
+    for key, (_, archived) in sections.items():
+        require(archived or key in links, "missing decision link for " + key)
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         for name in DOCUMENTS:
@@ -171,7 +168,7 @@ def docs_ok(answer):
                 and all(nonempty(ac) and AC_ID.fullmatch(ac) for ac in criteria),
                 "invalid decision links",
             )
-            missing = sorted(set(AC_ID.findall(sections[adr])) - set(criteria))
+            missing = sorted(set(AC_ID.findall(sections[adr][0])) - set(criteria))
             require(
                 not missing,
                 f"missing AC in links for {adr}: {', '.join(missing)} "
@@ -239,8 +236,9 @@ def fenced_json(raw):
     """Return the text of the first complete fenced block labelled json or unlabelled."""
     fence = label = None
     body = []
-    # Not splitlines(): U+2028 and U+0085 may sit unescaped inside valid JSON strings.
-    for line in raw.split("\n"):
+    # Not splitlines(): U+2028 and U+0085 may sit unescaped inside valid JSON strings,
+    # while CR, CRLF and LF are all line breaks (a CR-only reply used to be accepted).
+    for line in re.split(r"\r\n|\r|\n", raw):
         marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
         if fence is None:
             if marker:
@@ -364,9 +362,10 @@ class Worker:
             except (ValueError, TypeError) as exc:
                 if attempt:
                     raise ValueError(f"{stage}: invalid reply: {exc}") from exc
+                # Not truncated: a long missing-ID list and its remedy must reach the retry.
                 retry = (
                     "\nFix the response and return only the JSON object. Validation error: "
-                    + str(exc)[:400]
+                    + str(exc)
                 )
                 continue
             save(path, encoded({"input_sha256": digest, "answer": answer}))
