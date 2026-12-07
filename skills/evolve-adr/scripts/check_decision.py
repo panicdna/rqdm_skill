@@ -3,6 +3,9 @@ import argparse
 from pathlib import Path
 import re
 
+# A section ends at the next heading of the same or a higher level; rqgm shares this.
+HEADING = re.compile(r"^ {0,3}(#{1,6})\s+(.+)")
+
 
 def visible_lines(text):
     fence = None
@@ -29,7 +32,7 @@ def check(folder, adr, criteria):
     requirements = "\n".join(lines("requirements.md"))
     spec = "\n".join(lines("design_spec.md"))
     headings = [(i, len(m[1]), m[2]) for i, line in enumerate(decisions)
-                if (m := re.match(r"^ {0,3}(#{1,6})\s+(.+)", line))]
+                if (m := HEADING.match(line))]
     entries = [(i, level) for i, level, title in headings if title.split(maxsplit=1)[0].rstrip(":") == adr]
     issues = []
     if len(entries) != 1:
